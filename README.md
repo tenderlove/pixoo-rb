@@ -24,6 +24,8 @@ images = [7, 17, 29].map { |m|
 dev = Pixoo::Client.find_all.first
 dev.send_animation images
 sleep 1
+
+# add some text
 dev.send_text "Hello", x: 0, y: 0, id: 1
 dev.send_text "World", x: 0, y: 40, id: 2, font: 6
 ```
