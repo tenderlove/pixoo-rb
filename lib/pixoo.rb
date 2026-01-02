@@ -177,18 +177,61 @@ module Pixoo
       JSON.parse(response.body)
     end
   end
+
+  module Utils
+    def hsv_to_rgb h, s, v
+      # h: 0.0 to 1.0 (hue)
+      # s: 0.0 to 1.0 (saturation)
+      # v: 0.0 to 1.0 (value/brightness)
+
+      c = v * s
+      x = c * (1 - ((h * 6) % 2 - 1).abs)
+      m = v - c
+
+      r, g, b = case (h * 6).floor
+      when 0 then [c, x, 0]
+      when 1 then [x, c, 0]
+      when 2 then [0, c, x]
+      when 3 then [0, x, c]
+      when 4 then [x, 0, c]
+      when 5 then [c, 0, x]
+      else [0, 0, 0]
+      end
+
+      [(r + m) * 255, (g + m) * 255, (b + m) * 255].map(&:round)
+    end
+    module_function :hsv_to_rgb
+
+    def rainbow_color row, total_rows = 64
+      # Map row to hue: 0 (red) to 0.75 (violet)
+      # 0.75 = 270 degrees, stops before wrapping back to red
+      hue = row.to_f / (total_rows - 1) * 0.75
+      hsv_to_rgb(hue, 1.0, 1.0)
+    end
+    module_function :rainbow_color
+  end
 end
 
 if $0 == __FILE__
-  img = Pixoo::ImageBuffer.new 64, speed: 500
-  #64.times { |i| img.set_pixel 0, i, 255, 0, 0 }
+  include Pixoo::Utils
 
-  #img2 = Pixoo::ImageBuffer.new 64, speed: 500
-  #64.times { |i| img2.set_pixel i, 0, 255, 0, 255 }
+  images = [7, 17, 29].map { |m|
+    img = Pixoo::ImageBuffer.new 64, speed: 500
+    64.times do |x|
+      64.times do |y|
+        if ((x | y) % m).zero?
+          img.set_pixel x, y, *(rainbow_color(x))
+        end
+      end
+    end
+    img
+  }
 
   dev = Pixoo::Client.find_all.first
-  #dev.send_animation [img], id: dev.current_image_id
-  p dev.send_text "hello", x: 0, y: 0
+  dev.send_animation images, id: dev.current_image_id
+  sleep 1
+  dev.send_text "Hello", x: 0, y: 0, id: 1
+  dev.send_text "World", x: 0, y: 40, id: 2, font: 6
   #p dev
   #dev.set_channel 1
   #p dev.channel
