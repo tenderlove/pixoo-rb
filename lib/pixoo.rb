@@ -71,7 +71,7 @@ module Pixoo
       else
         raise ArgumentError
       end
-      post({ "Command" => "Tools/SetNoiseStatus", "NoiseStatus" => status })
+      post({ "Command" => "Tools/SetNoiseStatus", "NoiseStatus" => number })
     end
 
     ##
@@ -92,7 +92,7 @@ module Pixoo
       post({ "Command" => "Channel/SetCustomPageIndex", "CustomPageIndex" => number })
     end
 
-    def send_animation images, id:
+    def send_animation images, id: current_image_id
       images.each_with_index do |img, i|
         res = post({ "Command" => "Draw/SendHttpGif",
           "PicNum" => images.length,
@@ -201,7 +201,7 @@ if $0 == __FILE__
 
   p Pixoo::Client.find_all
   dev = Pixoo::Client.find_all.first
-  dev.send_animation [img], id: dev.current_image_id
+  dev.send_animation [img]
   #sleep 1
   #dev.send_text "Hello", x: 0, y: 0, id: 1
   #dev.send_text "World", x: 0, y: 40, id: 2, font: 6
