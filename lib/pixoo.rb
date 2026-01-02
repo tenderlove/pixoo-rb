@@ -3,37 +3,7 @@ require "json"
 require "base64"
 
 module Pixoo
-  class ImageBuffer
-    attr_reader :size, :speed
-
-    def initialize size, speed: 100
-      @size = size
-      @speed = speed
-      @buffer = "\0".b * (size * size * 3)
-    end
-
-    def set_pixel row, column, r, g, b
-      raise ArgumentError if row > (@size - 1) || column > (@size - 1)
-
-      row_offset = row * (@size * 3)
-      offset = row_offset + (3 * column)
-      @buffer.setbyte(offset, r)
-      @buffer.setbyte(offset + 1, g)
-      @buffer.setbyte(offset + 2, b)
-    end
-
-    def get_pixel row, column
-      raise ArgumentError if row > (@size - 1) || column > (@size - 1)
-
-      row_offset = row * (@size * 3)
-      byte_offset = 3 * column
-      @buffer.unpack("CCC", offset: row_offset + byte_offset)
-    end
-
-    def encoded_data
-      Base64.strict_encode64 @buffer
-    end
-  end
+  autoload :ImageBuffer, "pixoo/image_buffer"
 
   class Client
     def self.find_all
@@ -227,11 +197,14 @@ if $0 == __FILE__
     img
   }
 
+  img = Pixoo::ImageBuffer.from_png ARGV[0]
+
+  p Pixoo::Client.find_all
   dev = Pixoo::Client.find_all.first
-  dev.send_animation images, id: dev.current_image_id
-  sleep 1
-  dev.send_text "Hello", x: 0, y: 0, id: 1
-  dev.send_text "World", x: 0, y: 40, id: 2, font: 6
+  dev.send_animation [img], id: dev.current_image_id
+  #sleep 1
+  #dev.send_text "Hello", x: 0, y: 0, id: 1
+  #dev.send_text "World", x: 0, y: 40, id: 2, font: 6
   #p dev
   #dev.set_channel 1
   #p dev.channel
