@@ -15,6 +15,12 @@ Gem::Specification.new do |spec|
   spec.test_files  = spec.files.grep(%r{^test/})
 
   spec.required_ruby_version = ">= 3.0.0"
+
+  spec.add_dependency "base64", ">= 0.3.0"
+  spec.add_dependency "json", ">= 2.18.0"
+  spec.add_dependency "net-http", ">= 0.9.1"
+  spec.add_dependency "zlib", ">= 3.2.2"
+
   # Development dependencies
   spec.add_development_dependency "minitest", "~> 5.0"
   spec.add_development_dependency "rake", "~> 13.0"
