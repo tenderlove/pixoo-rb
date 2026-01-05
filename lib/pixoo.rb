@@ -4,6 +4,7 @@ require "base64"
 
 module Pixoo
   autoload :ImageBuffer, "pixoo/image_buffer"
+  autoload :JpegEncoder, "pixoo/jpeg_encoder"
 
   class Client
     def self.find_all
@@ -11,11 +12,21 @@ module Pixoo
       http.use_ssl = true
       response = http.request(Net::HTTP::Post.new("/Device/ReturnSameLANDevice"))
       JSON.parse(response.body)["DeviceList"].map {
-        new(_1["DevicePrivateIP"], name: _1["DeviceName"], id: _1["DeviceId"], mac: _1["DeviceMac"])
+        klass = case _1["DeviceName"]
+        when "Pixoo64" then Pixoo64
+        when "Times Gate" then TimesGate
+        else
+          raise "Unknown hardware"
+        end
+
+        klass.new(_1["DevicePrivateIP"], name: _1["DeviceName"], id: _1["DeviceId"], mac: _1["DeviceMac"])
       }
     end
 
     attr_reader :ip
+
+    def pixoo64?; false; end
+    def times_gate?; false; end
 
     def initialize ip, name: nil, id: nil, mac: nil
       @ip = ip
@@ -96,20 +107,6 @@ module Pixoo
       post({ "Command" => "Channel/SetCustomPageIndex", "CustomPageIndex" => number })
     end
 
-    def send_animation images, id: current_image_id
-      images.each_with_index do |img, i|
-        res = post({ "Command" => "Draw/SendHttpGif",
-          "PicNum" => images.length,
-          "PicWidth" => img.size,
-          "PicOffset" => i,
-          "PicSpeed" => img.speed,
-          "PicID" => id,
-          "PicData" => img.encoded_data
-        })
-        raise unless res["error_code"].zero?
-      end
-    end
-
     def reset_images
       post({ "Command" => "Draw/ResetHttpGifId" })
     end
@@ -157,6 +154,43 @@ module Pixoo
       req.body = JSON.dump data
       response = http.request(req)
       JSON.parse(response.body)
+    end
+  end
+
+  class Pixoo64 < Client
+    def pixoo64?; true; end
+
+    def send_animation images, id: current_image_id
+      images.each_with_index do |img, i|
+        res = post({ "Command" => "Draw/SendHttpGif",
+          "PicNum" => images.length,
+          "PicWidth" => img.size,
+          "PicOffset" => i,
+          "PicSpeed" => img.speed,
+          "PicID" => id,
+          "PicData" => img.encoded_data
+        })
+        raise unless res["error_code"].zero?
+      end
+    end
+  end
+
+  class TimesGate < Client
+    def times_gate?; true; end
+
+    def send_animation images, lcd_array:, id: current_image_id
+      images.each_with_index do |img, i|
+        res = post({ "Command" => "Draw/SendHttpGif",
+          "PicNum" => images.length,
+          "PicWidth" => img.size,
+          "PicOffset" => i,
+          "PicSpeed" => img.speed,
+          "PicID" => id,
+          "LcdArray" => lcd_array,
+          "PicData" => Base64.strict_encode64(File.binread("/Users/aaron/Downloads/poochan.jpg"))
+        })
+        raise unless res["error_code"].zero?
+      end
     end
   end
 
@@ -261,9 +295,9 @@ if $0 == __FILE__
   p Pixoo::Client.find_all
   dev = Pixoo::Client.find_all.first
 
-  #img = Pixoo::ImageBuffer.from_png ARGV[0]
-  #dev.send_animation [img]
-  #sleep 1
+  img = Pixoo::ImageBuffer.from_png ARGV[0]
+  dev.send_animation [img]
+  sleep 1
 
   #item = dev.new_display_item(id: 1,
   #  type: Pixoo::DisplayItem::HOUR_MIN_SEC,
@@ -277,7 +311,7 @@ if $0 == __FILE__
   #  color: "#FFFFFF",
   #  align: 2)
 
-  item = dev.new_display_item(id: 1,
+  label = dev.new_display_item(id: 1,
     type: Pixoo::DisplayItem::TEXT_MESSAGE,
     x: 0,
     y: 0,
@@ -285,11 +319,53 @@ if $0 == __FILE__
     font: 18,
     width: 64,
     height: 5,
-    string: "PM2-5: 120",
+    string: "PM2-5:",
     speed: 10,
+    color: "#FF0000",
+    align: 1)
+
+  value = dev.new_display_item(id: 2,
+    type: Pixoo::DisplayItem::NET_TEXT_MESSAGE,
+    x: 23,
+    y: 0,
+    dir: 0,
+    font: 18,
+    width: 64,
+    height: 5,
+    string: "http://tender.home:9292/reading?floor=main&room=office&measurement=pm2.5",
+    speed: 10,
+    color: "#FFFFFF",
+    update_time: 2,
+    align: 1)
+
+  label2 = dev.new_display_item(id: 3,
+    type: Pixoo::DisplayItem::TEXT_MESSAGE,
+    x: 0,
+    y: 6,
+    dir: 0,
+    font: 18,
+    width: 64,
+    height: 5,
+    string: "CO2:",
+    speed: 10,
+    color: "#FF0000",
+    align: 1)
+
+  co2v = dev.new_display_item(id: 4,
+    type: Pixoo::DisplayItem::NET_TEXT_MESSAGE,
+    x: 23,
+    y: 6,
+    dir: 0,
+    font: 18,
+    width: 64,
+    height: 5,
+    string: "http://tender.home:9292/reading?floor=main&room=office&measurement=co2",
+    speed: 10,
+    update_time: 2,
     color: "#FFFFFF",
     align: 1)
 
-  dev.clear_all_text
-  p dev.send_display_list [item]
+
+  #dev.clear_all_text
+  p dev.send_display_list [label, value, label2, co2v]
 end
