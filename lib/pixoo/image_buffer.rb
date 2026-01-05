@@ -183,6 +183,10 @@ module Pixoo
       Base64.strict_encode64 @buffer
     end
 
+    def jpeg_encoding
+      Base64.strict_encode64 to_jpeg(quality: 100)
+    end
+
     def to_jpeg(quality: 75)
       encoder = Pixoo::JpegEncoder.new(quality)
       encoder.encode(self)

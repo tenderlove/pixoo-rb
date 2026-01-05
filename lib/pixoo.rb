@@ -142,10 +142,6 @@ module Pixoo
       DisplayItem.new id, type, x, y, dir, font, width, height, string, speed, color, update_time, align
     end
 
-    def send_display_list items
-      post({ "Command" => "Draw/SendHttpItemList", "ItemList" => items.map(&:to_json_hash) })
-    end
-
     private
 
     def post data
@@ -173,6 +169,10 @@ module Pixoo
         raise unless res["error_code"].zero?
       end
     end
+
+    def send_display_list items
+      post({ "Command" => "Draw/SendHttpItemList", "ItemList" => items.map(&:to_json_hash) })
+    end
   end
 
   class TimesGate < Client
@@ -187,10 +187,46 @@ module Pixoo
           "PicSpeed" => img.speed,
           "PicID" => id,
           "LcdArray" => lcd_array,
-          "PicData" => Base64.strict_encode64(File.binread("/Users/aaron/Downloads/poochan.jpg"))
+          "PicData" => img.jpeg_encoding
         })
         raise unless res["error_code"].zero?
       end
+    end
+
+    def send_display_list items, background_gif:, lcd_index:
+      #post({
+      #  "Command" => "Draw/SendHttpItemList",
+      #  "LcdIndex" => lcd_index,
+      #  "NewFlag" => 1,
+      #  "BackgroundGif" => "http://f.divoom-gz.com/64_64.gif",
+      #  "ItemList" => items.map(&:to_json_hash)
+      #})
+      p items.map(&:to_json_hash)
+      post(
+        {
+          "Command" => "Draw/SendHttpItemList",
+          "LcdIndex" => 1,
+          "NewFlag" => 1,
+          "BackgroudGif" => "http://f.divoom-gz.com/64_64.gif",
+          "ItemList" => items.map(&:to_json_hash)
+          #[
+          #  {
+          #    "TextId" => 2,
+          #    "type" => 22,
+          #    "x" => 0,
+          #    "y" => 0,
+          #    "dir" => 0,
+          #    "font" => 18,
+          #    "TextWidth" => 64,
+          #    "Textheight" => 5,
+          #    "speed" => 10,
+          #    "align" => 1,
+          #    "TextString" => "PM2-5:",
+          #    "color" => "#FFFFFF"
+          #  },
+          #]
+        }
+      )
     end
   end
 

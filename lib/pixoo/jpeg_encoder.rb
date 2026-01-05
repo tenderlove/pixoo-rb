@@ -1,3 +1,5 @@
+# frozen_string_literal: true
+
 module Pixoo
   class JpegEncoder
     # JPEG markers
@@ -369,17 +371,15 @@ module Pixoo
     end
 
     def build_jpeg(width, height, scan_data)
-      output = "".b
-
       # SOI
-      output << [SOI].pack('n')
+      output = [SOI].pack('n')
 
       # APP0 (JFIF)
       output << build_app0
 
       # DQT (quantization tables)
-      output << build_dqt(0, @y_quant)
-      output << build_dqt(1, @c_quant)
+      build_dqt(0, @y_quant, output)
+      build_dqt(1, @c_quant, output)
 
       # SOF0 (Start of Frame)
       output << build_sof0(width, height)
@@ -402,21 +402,24 @@ module Pixoo
       output
     end
 
-    def build_app0
+    JFIF = begin
       data = "JFIF\0".b
       data << [1, 1].pack('C2')  # Version 1.1
       data << [0].pack('C')       # Density units (0 = no units)
       data << [1, 1].pack('n2')   # X and Y density
       data << [0, 0].pack('C2')   # Thumbnail dimensions
 
-      [APP0, data.bytesize + 2].pack('nn') + data
+      ([APP0, data.bytesize + 2].pack('nn') + data).freeze
     end
 
-    def build_dqt(table_id, quant_table)
-      data = [table_id].pack('C')
-      data << quant_table.pack('C64')
+    def build_app0
+      JFIF
+    end
 
-      [DQT, data.bytesize + 2].pack('nn') + data
+    def build_dqt table_id, quant_table, buff
+      [ DQT, 67 ].pack('nn', buffer: buff)
+      buff << table_id
+      quant_table.pack('C64', buffer: buff)
     end
 
     def build_sof0(width, height)
@@ -445,18 +448,13 @@ module Pixoo
     end
 
     def build_sos
-      data = [3].pack('C')  # Number of components
-
-      # Y component
-      data << [1, 0x00].pack('C2')  # Component ID, DC/AC table
-
-      # Cb component
-      data << [2, 0x11].pack('C2')
-
-      # Cr component
-      data << [3, 0x11].pack('C2')
-
-      data << [0, 63, 0].pack('C3')  # Spectral selection start/end, successive approximation
+      data = [
+        3,        # Number of components
+        1, 0x00,  # Y Component ID, DC/AC table
+        2, 0x11,  # Cb component
+        3, 0x11,  # Cr component
+        0, 63, 0  # Spectral selection start/end, successive approximation
+      ].pack('C10')
 
       [SOS, data.bytesize + 2].pack('nn') + data
     end
@@ -480,10 +478,10 @@ module Pixoo
           @buffer_length -= 8
           byte = (@buffer >> @buffer_length) & 0xFF
 
-          @data << [byte].pack('C')
+          @data << byte
 
           # Byte stuffing: if byte is 0xFF, insert 0x00
-          @data << "\x00".b if byte == 0xFF
+          @data << 0x00 if byte == 0xFF
         end
       end
 
@@ -491,8 +489,8 @@ module Pixoo
         if @buffer_length > 0
           @buffer <<= (8 - @buffer_length)
           byte = @buffer & 0xFF
-          @data << [byte].pack('C')
-          @data << "\x00".b if byte == 0xFF
+          @data << byte
+          @data << 0x00 if byte == 0xFF
         end
       end
     end
