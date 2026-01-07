@@ -518,7 +518,7 @@ module Pixoo
       build_dqt(1, @c_quant, output)
 
       # SOF0 (Start of Frame)
-      output << build_sof0(width, height)
+      build_sof0(width, height, output)
 
       # DHT (Huffman tables)
       output << build_dht(0, 0, DC_LUMINANCE_BITS, DC_LUMINANCE_VALUES)
@@ -558,21 +558,18 @@ module Pixoo
       quant_table.pack('C64', buffer: buff)
     end
 
-    def build_sof0 width, height
-      data = [8].pack('C')  # Precision
-      data << [height, width].pack('n2')
-      data << [3].pack('C')  # Number of components
-
-      # Y component
-      data << [1, 0x11, 0].pack('C3')  # ID, sampling, quant table
-
-      # Cb component
-      data << [2, 0x11, 1].pack('C3')
-
-      # Cr component
-      data << [3, 0x11, 1].pack('C3')
-
-      [SOF0, data.bytesize + 2].pack('nn') + data
+    def build_sof0 width, height, buff
+      [
+        SOF0,
+        17, # size
+        8, # Precision
+        height,
+        width,
+        3, # number of components
+        1, 0x11, 0, # Y Component: ID, sampling, quant table
+        2, 0x11, 1, # Cb Component: ID, sampling, quant table
+        3, 0x11, 1, # Cr Component: ID, sampling, quant table
+      ].pack('nnCn2CC3C3C3', buffer: buff)
     end
 
     def build_dht table_class, table_id, bits, values
