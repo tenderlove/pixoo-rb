@@ -540,7 +540,7 @@ module Pixoo
       output << @c_ac_huffman.encoded
 
       # SOS (Start of Scan)
-      output << build_sos
+      output << SOSBUF
 
       # Scan data
       output << scan_data
@@ -584,17 +584,15 @@ module Pixoo
       ].pack('nnCn2CC3C3C3', buffer: buff)
     end
 
-    def build_sos
-      data = [
-        3,        # Number of components
-        1, 0x00,  # Y Component ID, DC/AC table
-        2, 0x11,  # Cb component
-        3, 0x11,  # Cr component
-        0, 63, 0  # Spectral selection start/end, successive approximation
-      ].pack('C10')
-
-      [SOS, data.bytesize + 2].pack('nn') + data
-    end
+    SOSBUF = [
+      SOS,
+      12,       # size
+      3,        # Number of components
+      1, 0x00,  # Y Component ID, DC/AC table
+      2, 0x11,  # Cb component
+      3, 0x11,  # Cr component
+      0, 63, 0  # Spectral selection start/end, successive approximation
+    ].pack('nnC10').freeze
 
     class BitWriter
       attr_reader :data
