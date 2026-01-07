@@ -460,10 +460,10 @@ module Pixoo
 
     def encode_ac zigzag, huffman, bitstream
       run_length = 0
-
       i = 1
       len = zigzag.length
       only_zero = true
+
       while i < len
         coef = zigzag[i]
         if coef == 0
