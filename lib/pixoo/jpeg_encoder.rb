@@ -553,8 +553,7 @@ module Pixoo
     end
 
     def build_dqt table_id, quant_table, buff
-      [ DQT, 67 ].pack('nn', buffer: buff)
-      buff << table_id
+      [ DQT, 67, table_id ].pack('nnC', buffer: buff)
       quant_table.pack('C64', buffer: buff)
     end
 
