@@ -205,7 +205,7 @@ module Pixoo
       post(
         {
           "Command" => "Draw/SendHttpItemList",
-          "LcdIndex" => 1,
+          "LcdIndex" => 4,
           "NewFlag" => 1,
           "BackgroudGif" => "http://f.divoom-gz.com/64_64.gif",
           "ItemList" => items.map(&:to_json_hash)

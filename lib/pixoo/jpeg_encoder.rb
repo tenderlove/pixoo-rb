@@ -242,7 +242,7 @@ module Pixoo
         end
       end
 
-      block
+      block.freeze
     end
 
     def dct block
