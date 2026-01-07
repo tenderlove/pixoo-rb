@@ -107,7 +107,7 @@ module Pixoo
       0xf9, 0xfa
     ].freeze
 
-    def initialize(quality = 75)
+    def initialize quality = 75
       @quality = quality.clamp(1, 100)
       @y_quant = scale_quantization_table(LUMINANCE_QUANT, @quality)
       @c_quant = scale_quantization_table(CHROMINANCE_QUANT, @quality)
@@ -119,7 +119,7 @@ module Pixoo
       @c_ac_huffman = build_huffman_table(AC_CHROMINANCE_BITS, AC_CHROMINANCE_VALUES)
     end
 
-    def encode(image_buffer)
+    def encode image_buffer
       width = image_buffer.size
       height = image_buffer.size
 
@@ -131,7 +131,7 @@ module Pixoo
       blocks_high = (height + 7) / 8
 
       # Encode blocks
-      @bitstream = BitWriter.new
+      bitstream = BitWriter.new
       y_dc_prev = 0
       cb_dc_prev = 0
       cr_dc_prev = 0
@@ -140,27 +140,27 @@ module Pixoo
         blocks_wide.times do |block_x|
           # Process Y block
           y_block = extract_block(y_channel, width, height, block_x, block_y)
-          y_dc_prev = encode_block(y_block, @y_quant, @y_dc_huffman, @y_ac_huffman, y_dc_prev)
+          y_dc_prev = encode_block(y_block, @y_quant, @y_dc_huffman, @y_ac_huffman, y_dc_prev, bitstream)
 
           # Process Cb block
           cb_block = extract_block(cb_channel, width, height, block_x, block_y)
-          cb_dc_prev = encode_block(cb_block, @c_quant, @c_dc_huffman, @c_ac_huffman, cb_dc_prev)
+          cb_dc_prev = encode_block(cb_block, @c_quant, @c_dc_huffman, @c_ac_huffman, cb_dc_prev, bitstream)
 
           # Process Cr block
           cr_block = extract_block(cr_channel, width, height, block_x, block_y)
-          cr_dc_prev = encode_block(cr_block, @c_quant, @c_dc_huffman, @c_ac_huffman, cr_dc_prev)
+          cr_dc_prev = encode_block(cr_block, @c_quant, @c_dc_huffman, @c_ac_huffman, cr_dc_prev, bitstream)
         end
       end
 
-      @bitstream.flush
+      bitstream.flush
 
       # Build JPEG file
-      build_jpeg(width, height, @bitstream.data)
+      build_jpeg(width, height, bitstream.data)
     end
 
     private
 
-    def scale_quantization_table(base_table, quality)
+    def scale_quantization_table base_table, quality
       scale = if quality < 50
         5000 / quality
       else
@@ -173,7 +173,7 @@ module Pixoo
       end
     end
 
-    def build_huffman_table(bits, values)
+    def build_huffman_table bits, values
       huffman = {}
       code = 0
       value_index = 0
@@ -196,7 +196,7 @@ module Pixoo
       huffman
     end
 
-    def rgb_to_ycbcr(image_buffer)
+    def rgb_to_ycbcr image_buffer
       size = image_buffer.size
       pixels = size * size
 
@@ -206,7 +206,10 @@ module Pixoo
 
       size.times do |row|
         size.times do |col|
-          r, g, b = image_buffer.get_pixel(row, col)
+          bytes = image_buffer.get_pixel_buf(row, col)
+          r = bytes.getbyte(0)
+          g = bytes.getbyte(1)
+          b = bytes.getbyte(2)
 
           # Convert to YCbCr
           y  =  0.299    * r + 0.587    * g + 0.114    * b
@@ -214,22 +217,23 @@ module Pixoo
           cr =  0.5      * r - 0.418688 * g - 0.081312 * b + 128
 
           idx = row * size + col
-          y_channel[idx] = y.round.clamp(0, 255)
-          cb_channel[idx] = cb.round.clamp(0, 255)
-          cr_channel[idx] = cr.round.clamp(0, 255)
+          y_channel[idx] = y.round
+          cb_channel[idx] = cb.round
+          cr_channel[idx] = cr.round
         end
       end
 
       [y_channel, cb_channel, cr_channel]
     end
 
-    def extract_block(channel, width, height, block_x, block_y)
+    def extract_block channel, width, height, block_x, block_y
       block = Array.new(64, 0)
 
       8.times do |y|
+        pixel_y = block_y * 8 + y
+
         8.times do |x|
           pixel_x = block_x * 8 + x
-          pixel_y = block_y * 8 + y
 
           if pixel_x < width && pixel_y < height
             idx = pixel_y * width + pixel_x
@@ -241,7 +245,7 @@ module Pixoo
       block
     end
 
-    def dct(block)
+    def dct block
       result = Array.new(64, 0.0)
 
       8.times do |v|
@@ -249,11 +253,13 @@ module Pixoo
           sum = 0.0
 
           8.times do |y|
+            y_i = y * 8
+            ycos = Math.cos((2 * y + 1) * v * Math::PI / 16.0)
+
             8.times do |x|
-              pixel = block[y * 8 + x]
+              pixel = block[y_i + x]
               sum += pixel *
-                     Math.cos((2 * x + 1) * u * Math::PI / 16.0) *
-                     Math.cos((2 * y + 1) * v * Math::PI / 16.0)
+                     Math.cos((2 * x + 1) * u * Math::PI / 16.0) * ycos
             end
           end
 
@@ -267,17 +273,17 @@ module Pixoo
       result
     end
 
-    def quantize(dct_block, quant_table)
+    def quantize dct_block, quant_table
       dct_block.each_with_index.map do |coef, i|
         (coef / quant_table[i]).round
       end
     end
 
-    def zigzag_reorder(block)
+    def zigzag_reorder block
       ZIGZAG.map { |i| block[i] }
     end
 
-    def encode_block(block, quant_table, dc_huffman, ac_huffman, dc_prev)
+    def encode_block block, quant_table, dc_huffman, ac_huffman, dc_prev, bitstream
       # DCT
       dct_coeffs = dct(block)
 
@@ -290,49 +296,54 @@ module Pixoo
       # Encode DC coefficient (differential)
       dc = zigzag[0]
       diff = dc - dc_prev
-      encode_dc(diff, dc_huffman)
+      encode_dc(diff, dc_huffman, bitstream)
 
       # Encode AC coefficients
-      encode_ac(zigzag[1..-1], ac_huffman)
+      encode_ac(zigzag, ac_huffman, bitstream)
 
       dc  # Return DC for next block
     end
 
-    def encode_dc(diff, huffman)
+    def encode_dc diff, huffman, bitstream
       category = get_category(diff)
 
       if category > 0
         code_info = huffman[category]
-        @bitstream.write_bits(code_info[:code], code_info[:length])
+        bitstream.write_bits(code_info[:code], code_info[:length])
 
         # Write magnitude - for negative values, use JPEG standard encoding
         mag = diff > 0 ? diff : (1 << category) + diff - 1
-        @bitstream.write_bits(mag, category)
+        bitstream.write_bits(mag, category)
       else
         # DC coefficient is 0
         code_info = huffman[0]
-        @bitstream.write_bits(code_info[:code], code_info[:length])
+        bitstream.write_bits(code_info[:code], code_info[:length])
       end
     end
 
-    def encode_ac(ac_coeffs, huffman)
+    def encode_ac zigzag, huffman, bitstream
       run_length = 0
 
-      ac_coeffs.each_with_index do |coef, i|
+      i = 1
+      len = zigzag.length
+      only_zero = true
+      while i < len
+        coef = zigzag[i]
         if coef == 0
           run_length += 1
 
           # Handle runs of 16 zeros
           if run_length == 16
             code_info = huffman[0xF0]  # ZRL symbol
-            @bitstream.write_bits(code_info[:code], code_info[:length])
+            bitstream.write_bits(code_info[:code], code_info[:length])
             run_length = 0
           end
         else
+          only_zero = false
           # Encode any preceding zeros
           while run_length > 15
             code_info = huffman[0xF0]
-            @bitstream.write_bits(code_info[:code], code_info[:length])
+            bitstream.write_bits(code_info[:code], code_info[:length])
             run_length -= 16
           end
 
@@ -340,24 +351,25 @@ module Pixoo
           symbol = (run_length << 4) | category
 
           code_info = huffman[symbol]
-          @bitstream.write_bits(code_info[:code], code_info[:length])
+          bitstream.write_bits(code_info[:code], code_info[:length])
 
           # Write magnitude - for negative values, use JPEG standard encoding
           mag = coef > 0 ? coef : (1 << category) + coef - 1
-          @bitstream.write_bits(mag, category)
+          bitstream.write_bits(mag, category)
 
           run_length = 0
         end
+        i += 1
       end
 
       # End of block
-      if run_length > 0 || ac_coeffs.all? { |c| c == 0 }
+      if run_length > 0 || only_zero
         code_info = huffman[0x00]  # EOB symbol
-        @bitstream.write_bits(code_info[:code], code_info[:length])
+        bitstream.write_bits(code_info[:code], code_info[:length])
       end
     end
 
-    def get_category(value)
+    def get_category value
       abs_val = value.abs
       return 0 if abs_val == 0
 
@@ -370,7 +382,7 @@ module Pixoo
       category
     end
 
-    def build_jpeg(width, height, scan_data)
+    def build_jpeg width, height, scan_data
       # SOI
       output = [SOI].pack('n')
 
@@ -422,7 +434,7 @@ module Pixoo
       quant_table.pack('C64', buffer: buff)
     end
 
-    def build_sof0(width, height)
+    def build_sof0 width, height
       data = [8].pack('C')  # Precision
       data << [height, width].pack('n2')
       data << [3].pack('C')  # Number of components
@@ -439,7 +451,7 @@ module Pixoo
       [SOF0, data.bytesize + 2].pack('nn') + data
     end
 
-    def build_dht(table_class, table_id, bits, values)
+    def build_dht table_class, table_id, bits, values
       data = [(table_class << 4) | table_id].pack('C')
       data << bits[1..-1].pack('C16')  # Skip first element (always 0)
       data << values.pack('C*')
@@ -468,7 +480,7 @@ module Pixoo
         @buffer_length = 0
       end
 
-      def write_bits(value, length)
+      def write_bits value, length
         value &= (1 << length) - 1  # Mask to length bits
 
         @buffer = (@buffer << length) | value

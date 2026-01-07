@@ -179,6 +179,14 @@ module Pixoo
       @buffer.unpack("CCC", offset: row_offset + byte_offset)
     end
 
+    def get_pixel_buf row, column
+      raise ArgumentError if row > (@size - 1) || column > (@size - 1)
+
+      row_offset = row * (@size * 3)
+      byte_offset = 3 * column
+      @buffer.byteslice(row_offset + byte_offset, 3)
+    end
+
     def encoded_data
       Base64.strict_encode64 @buffer
     end
