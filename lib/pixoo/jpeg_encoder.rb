@@ -256,23 +256,30 @@ module Pixoo
     end
 
     def dct block
-      result = Array.new(64, 0.0)
+      # Separable DCT: apply 1D DCT on rows, then on columns
 
+      # 1D DCT on rows
+      temp = Array.new(64, 0.0)
+      8.times do |y|
+        y_offset = y * 8
+        8.times do |u|
+          sum = 0.0
+          8.times do |x|
+            sum += block[y_offset + x] * COS_TABLE[x][u]
+          end
+          temp[y_offset + u] = 0.5 * DCT_SCALE[u] * sum
+        end
+      end
+
+      # 1D DCT on columns
+      result = Array.new(64, 0.0)
       8.times do |v|
         8.times do |u|
           sum = 0.0
-
           8.times do |y|
-            y_i = y * 8
-            ycos = COS_TABLE[y][v]
-
-            8.times do |x|
-              pixel = block[y_i + x]
-              sum += pixel * COS_TABLE[x][u] * ycos
-            end
+            sum += temp[y * 8 + u] * COS_TABLE[y][v]
           end
-
-          result[v * 8 + u] = 0.25 * DCT_SCALE[u] * DCT_SCALE[v] * sum
+          result[v * 8 + u] = 0.5 * DCT_SCALE[v] * sum
         end
       end
 
