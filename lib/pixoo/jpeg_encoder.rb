@@ -107,6 +107,16 @@ module Pixoo
       0xf9, 0xfa
     ].freeze
 
+    # Pre-computed cosine values for DCT
+    # COS_TABLE[i][j] = cos((2*i + 1) * j * PI / 16)
+    COS_TABLE = Array.new(8) do |i|
+      Array.new(8) { |j| Math.cos((2 * i + 1) * j * Math::PI / 16.0) }
+    end.freeze
+
+    # Pre-computed scaling factors for DCT
+    DCT_SCALE = [1.0 / Math.sqrt(2)] + [1.0] * 7
+    DCT_SCALE.freeze
+
     def initialize quality = 75
       @quality = quality.clamp(1, 100)
       @y_quant = scale_quantization_table(LUMINANCE_QUANT, @quality)
@@ -254,19 +264,15 @@ module Pixoo
 
           8.times do |y|
             y_i = y * 8
-            ycos = Math.cos((2 * y + 1) * v * Math::PI / 16.0)
+            ycos = COS_TABLE[y][v]
 
             8.times do |x|
               pixel = block[y_i + x]
-              sum += pixel *
-                     Math.cos((2 * x + 1) * u * Math::PI / 16.0) * ycos
+              sum += pixel * COS_TABLE[x][u] * ycos
             end
           end
 
-          cu = u == 0 ? 1.0 / Math.sqrt(2) : 1.0
-          cv = v == 0 ? 1.0 / Math.sqrt(2) : 1.0
-
-          result[v * 8 + u] = 0.25 * cu * cv * sum
+          result[v * 8 + u] = 0.25 * DCT_SCALE[u] * DCT_SCALE[v] * sum
         end
       end
 
