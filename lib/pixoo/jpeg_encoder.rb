@@ -211,7 +211,7 @@ module Pixoo
     end
 
     def build_huffman_table bits, values
-      huffman = {}
+      huffman = []
       code = 0
       value_index = 0
 
