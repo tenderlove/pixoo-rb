@@ -117,6 +117,33 @@ module Pixoo
     DCT_SCALE = [1.0 / Math.sqrt(2)] + [1.0] * 7
     DCT_SCALE.freeze
 
+    # AAN DCT constants (based on Nayuki's implementation)
+    # C[i] = cos(pi/16 * i)
+    AAN_C = (0..7).map { |i| Math.cos(Math::PI / 16.0 * i) }.freeze
+
+    # S[i] = scaling factors for DCT output
+    # S[0] = 1/(2*sqrt(2)), S[i] = 1/(4*C[i]) for i > 0
+    AAN_S = [1.0 / (2.0 * Math.sqrt(2.0))] +
+            (1..7).map { |i| 1.0 / (4.0 * AAN_C[i]) }
+    AAN_S.freeze
+
+    # A[] = rotation constants used in butterfly operations
+    AAN_A = [
+      nil,
+      AAN_C[4],              # A[1]
+      AAN_C[2] - AAN_C[6],   # A[2]
+      AAN_C[4],              # A[3]
+      AAN_C[6] + AAN_C[2],   # A[4]
+      AAN_C[6]               # A[5]
+    ].freeze
+
+    # Pre-compute 2D scaling: S[row] * S[col] for all 64 coefficients
+    AAN_SCALE_2D = Array.new(64) do |i|
+      row = i / 8
+      col = i % 8
+      AAN_S[row] * AAN_S[col]
+    end.freeze
+
     def initialize quality = 75
       @quality = quality.clamp(1, 100)
       @y_quant = scale_quantization_table(LUMINANCE_QUANT, @quality)
@@ -256,34 +283,118 @@ module Pixoo
     end
 
     def dct block
-      # Separable DCT: apply 1D DCT on rows, then on columns
+      # AAN (Arai-Agui-Nakajima) fast DCT algorithm
+      # Based on Nayuki's implementation
 
-      # 1D DCT on rows
+      # Apply 1D AAN DCT to each row (unscaled)
       temp = Array.new(64, 0.0)
-      8.times do |y|
-        y_offset = y * 8
-        8.times do |u|
-          sum = 0.0
-          8.times do |x|
-            sum += block[y_offset + x] * COS_TABLE[x][u]
-          end
-          temp[y_offset + u] = 0.5 * DCT_SCALE[u] * sum
-        end
+      8.times do |i|
+        offset = i * 8
+        aan_dct_1d(block, offset, temp, offset)
       end
 
-      # 1D DCT on columns
+      # Apply 1D AAN DCT to each column (with 2D scaling)
       result = Array.new(64, 0.0)
-      8.times do |v|
-        8.times do |u|
-          sum = 0.0
-          8.times do |y|
-            sum += temp[y * 8 + u] * COS_TABLE[y][v]
-          end
-          result[v * 8 + u] = 0.5 * DCT_SCALE[v] * sum
-        end
+      8.times do |col|
+        aan_dct_1d_col(temp, col, result, col)
       end
 
       result
+    end
+
+    def aan_dct_1d(input, in_off, output, out_off)
+      # 1D AAN DCT (Nayuki's algorithm, unscaled)
+      v0 = input[in_off + 0] + input[in_off + 7]
+      v1 = input[in_off + 1] + input[in_off + 6]
+      v2 = input[in_off + 2] + input[in_off + 5]
+      v3 = input[in_off + 3] + input[in_off + 4]
+      v4 = input[in_off + 3] - input[in_off + 4]
+      v5 = input[in_off + 2] - input[in_off + 5]
+      v6 = input[in_off + 1] - input[in_off + 6]
+      v7 = input[in_off + 0] - input[in_off + 7]
+
+      v8 = v0 + v3
+      v9 = v1 + v2
+      v10 = v1 - v2
+      v11 = v0 - v3
+      v12 = -v4 - v5
+      v13 = (v5 + v6) * AAN_A[3]
+      v14 = v6 + v7
+
+      v15 = v8 + v9
+      v16 = v8 - v9
+      v17 = (v10 + v11) * AAN_A[1]
+      v18 = (v12 + v14) * AAN_A[5]
+
+      v19 = -v12 * AAN_A[2] - v18
+      v20 = v14 * AAN_A[4] - v18
+
+      v21 = v17 + v11
+      v22 = v11 - v17
+      v23 = v13 + v7
+      v24 = v7 - v13
+
+      v25 = v19 + v24
+      v26 = v23 + v20
+      v27 = v23 - v20
+      v28 = v24 - v19
+
+      output[out_off + 0] = v15
+      output[out_off + 1] = v26
+      output[out_off + 2] = v21
+      output[out_off + 3] = v28
+      output[out_off + 4] = v16
+      output[out_off + 5] = v25
+      output[out_off + 6] = v22
+      output[out_off + 7] = v27
+    end
+
+    def aan_dct_1d_col(input, col, output, out_col)
+      # 1D AAN DCT on columns with 2D scaling
+      v0 = input[0 * 8 + col] + input[7 * 8 + col]
+      v1 = input[1 * 8 + col] + input[6 * 8 + col]
+      v2 = input[2 * 8 + col] + input[5 * 8 + col]
+      v3 = input[3 * 8 + col] + input[4 * 8 + col]
+      v4 = input[3 * 8 + col] - input[4 * 8 + col]
+      v5 = input[2 * 8 + col] - input[5 * 8 + col]
+      v6 = input[1 * 8 + col] - input[6 * 8 + col]
+      v7 = input[0 * 8 + col] - input[7 * 8 + col]
+
+      v8 = v0 + v3
+      v9 = v1 + v2
+      v10 = v1 - v2
+      v11 = v0 - v3
+      v12 = -v4 - v5
+      v13 = (v5 + v6) * AAN_A[3]
+      v14 = v6 + v7
+
+      v15 = v8 + v9
+      v16 = v8 - v9
+      v17 = (v10 + v11) * AAN_A[1]
+      v18 = (v12 + v14) * AAN_A[5]
+
+      v19 = -v12 * AAN_A[2] - v18
+      v20 = v14 * AAN_A[4] - v18
+
+      v21 = v17 + v11
+      v22 = v11 - v17
+      v23 = v13 + v7
+      v24 = v7 - v13
+
+      v25 = v19 + v24
+      v26 = v23 + v20
+      v27 = v23 - v20
+      v28 = v24 - v19
+
+      # Apply 2D scaling: S[row] * S[col]
+      output[0 * 8 + out_col] = v15 * AAN_SCALE_2D[0 * 8 + out_col]
+      output[1 * 8 + out_col] = v26 * AAN_SCALE_2D[1 * 8 + out_col]
+      output[2 * 8 + out_col] = v21 * AAN_SCALE_2D[2 * 8 + out_col]
+      output[3 * 8 + out_col] = v28 * AAN_SCALE_2D[3 * 8 + out_col]
+      output[4 * 8 + out_col] = v16 * AAN_SCALE_2D[4 * 8 + out_col]
+      output[5 * 8 + out_col] = v25 * AAN_SCALE_2D[5 * 8 + out_col]
+      output[6 * 8 + out_col] = v22 * AAN_SCALE_2D[6 * 8 + out_col]
+      output[7 * 8 + out_col] = v27 * AAN_SCALE_2D[7 * 8 + out_col]
     end
 
     def quantize dct_block, quant_table
