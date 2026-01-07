@@ -150,10 +150,10 @@ module Pixoo
       @c_quant = scale_quantization_table(CHROMINANCE_QUANT, @quality)
 
       # Build Huffman tables
-      @y_dc_huffman = build_huffman_table(DC_LUMINANCE_BITS, DC_LUMINANCE_VALUES)
-      @y_ac_huffman = build_huffman_table(AC_LUMINANCE_BITS, AC_LUMINANCE_VALUES)
-      @c_dc_huffman = build_huffman_table(DC_CHROMINANCE_BITS, DC_CHROMINANCE_VALUES)
-      @c_ac_huffman = build_huffman_table(AC_CHROMINANCE_BITS, AC_CHROMINANCE_VALUES)
+      @y_dc_huffman = STANDARD_Y_DC_HUFFMAN
+      @y_ac_huffman = STANDARD_Y_AC_HUFFMAN
+      @c_dc_huffman = STANDARD_C_DC_HUFFMAN
+      @c_ac_huffman = STANDARD_C_AC_HUFFMAN
     end
 
     def encode image_buffer
@@ -177,15 +177,15 @@ module Pixoo
         blocks_wide.times do |block_x|
           # Process Y block
           y_block = extract_block(y_channel, width, height, block_x, block_y)
-          y_dc_prev = encode_block(y_block, @y_quant, @y_dc_huffman, @y_ac_huffman, y_dc_prev, bitstream)
+          y_dc_prev = encode_block(y_block, @y_quant, @y_dc_huffman.table, @y_ac_huffman.table, y_dc_prev, bitstream)
 
           # Process Cb block
           cb_block = extract_block(cb_channel, width, height, block_x, block_y)
-          cb_dc_prev = encode_block(cb_block, @c_quant, @c_dc_huffman, @c_ac_huffman, cb_dc_prev, bitstream)
+          cb_dc_prev = encode_block(cb_block, @c_quant, @c_dc_huffman.table, @c_ac_huffman.table, cb_dc_prev, bitstream)
 
           # Process Cr block
           cr_block = extract_block(cr_channel, width, height, block_x, block_y)
-          cr_dc_prev = encode_block(cr_block, @c_quant, @c_dc_huffman, @c_ac_huffman, cr_dc_prev, bitstream)
+          cr_dc_prev = encode_block(cr_block, @c_quant, @c_dc_huffman.table, @c_ac_huffman.table, cr_dc_prev, bitstream)
         end
       end
 
@@ -210,7 +210,17 @@ module Pixoo
       end
     end
 
-    def build_huffman_table bits, values
+    class HuffmanTable
+      attr_reader :encoded, :table
+
+      def initialize table, encoded
+        @table = table
+        @encoded = encoded
+        freeze
+      end
+    end
+
+    def self.build_huffman_table table_class, table_id, bits, values
       huffman = []
       code = 0
       value_index = 0
@@ -230,8 +240,21 @@ module Pixoo
         code <<= 1
       end
 
-      huffman
+      HuffmanTable.new(huffman.freeze, build_dht(table_class, table_id, bits, values))
     end
+
+    def self.build_dht table_class, table_id, bits, values
+      data = [(table_class << 4) | table_id].pack('C')
+      data << bits[1..-1].pack('C16')  # Skip first element (always 0)
+      data << values.pack('C*')
+
+      ([DHT, data.bytesize + 2].pack('nn') + data).freeze
+    end
+
+    STANDARD_Y_DC_HUFFMAN = build_huffman_table(0, 0, DC_LUMINANCE_BITS, DC_LUMINANCE_VALUES)
+    STANDARD_Y_AC_HUFFMAN = build_huffman_table(1, 0, AC_LUMINANCE_BITS, AC_LUMINANCE_VALUES)
+    STANDARD_C_DC_HUFFMAN = build_huffman_table(0, 1, DC_CHROMINANCE_BITS, DC_CHROMINANCE_VALUES)
+    STANDARD_C_AC_HUFFMAN = build_huffman_table(1, 1, AC_CHROMINANCE_BITS, AC_CHROMINANCE_VALUES)
 
     def rgb_to_ycbcr image_buffer
       size = image_buffer.size
@@ -521,10 +544,10 @@ module Pixoo
       build_sof0(width, height, output)
 
       # DHT (Huffman tables)
-      output << build_dht(0, 0, DC_LUMINANCE_BITS, DC_LUMINANCE_VALUES)
-      output << build_dht(1, 0, AC_LUMINANCE_BITS, AC_LUMINANCE_VALUES)
-      output << build_dht(0, 1, DC_CHROMINANCE_BITS, DC_CHROMINANCE_VALUES)
-      output << build_dht(1, 1, AC_CHROMINANCE_BITS, AC_CHROMINANCE_VALUES)
+      output << @y_dc_huffman.encoded
+      output << @y_ac_huffman.encoded
+      output << @c_dc_huffman.encoded
+      output << @c_ac_huffman.encoded
 
       # SOS (Start of Scan)
       output << build_sos
@@ -569,14 +592,6 @@ module Pixoo
         2, 0x11, 1, # Cb Component: ID, sampling, quant table
         3, 0x11, 1, # Cr Component: ID, sampling, quant table
       ].pack('nnCn2CC3C3C3', buffer: buff)
-    end
-
-    def build_dht table_class, table_id, bits, values
-      data = [(table_class << 4) | table_id].pack('C')
-      data << bits[1..-1].pack('C16')  # Skip first element (always 0)
-      data << values.pack('C*')
-
-      [DHT, data.bytesize + 2].pack('nn') + data
     end
 
     def build_sos
