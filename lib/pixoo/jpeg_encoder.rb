@@ -107,16 +107,6 @@ module Pixoo
       0xf9, 0xfa
     ].freeze
 
-    # Pre-computed cosine values for DCT
-    # COS_TABLE[i][j] = cos((2*i + 1) * j * PI / 16)
-    COS_TABLE = Array.new(8) do |i|
-      Array.new(8) { |j| Math.cos((2 * i + 1) * j * Math::PI / 16.0) }
-    end.freeze
-
-    # Pre-computed scaling factors for DCT
-    DCT_SCALE = [1.0 / Math.sqrt(2)] + [1.0] * 7
-    DCT_SCALE.freeze
-
     # AAN DCT constants (based on Nayuki's implementation)
     # C[i] = cos(pi/16 * i)
     AAN_C = (0..7).map { |i| Math.cos(Math::PI / 16.0 * i) }.freeze
@@ -556,7 +546,7 @@ module Pixoo
       output << scan_data
 
       # EOI
-      output << [EOI].pack('n')
+      [EOI].pack('n', buffer: output)
 
       output
     end
