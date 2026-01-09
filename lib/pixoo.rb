@@ -5,6 +5,7 @@ require "base64"
 module Pixoo
   autoload :ImageBuffer, "pixoo/image_buffer"
   autoload :JpegEncoder, "pixoo/jpeg_encoder"
+  autoload :GifEncoder, "pixoo/gif_encoder"
 
   class Client
     def self.find_all

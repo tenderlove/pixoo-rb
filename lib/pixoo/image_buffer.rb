@@ -195,14 +195,24 @@ module Pixoo
       Base64.strict_encode64 to_jpeg(quality: 100)
     end
 
-    def to_jpeg(quality: 75)
+    def to_jpeg quality: 75
       encoder = Pixoo::JpegEncoder.new(quality)
       encoder.encode(self)
     end
 
-    def save_jpeg(filename, quality: 75)
+    def save_jpeg filename, quality: 75
       jpeg_data = to_jpeg(quality: quality)
       File.binwrite(filename, jpeg_data)
+    end
+
+    def to_gif bits_per_pixel: 8
+      encoder = Pixoo::GifEncoder.new(bits_per_pixel: bits_per_pixel)
+      encoder.encode(self)
+    end
+
+    def save_gif filename, bits_per_pixel: 8
+      gif_data = to_gif(bits_per_pixel: bits_per_pixel)
+      File.binwrite(filename, gif_data)
     end
   end
 end
