@@ -35,6 +35,10 @@ module Pixoo
       @mac = mac
     end
 
+    def reboot
+      post({ "Command" => "Device/SysReboot" })
+    end
+
     def settings
       post({ "Command" => "Channel/GetAllConf" })
     end
@@ -194,37 +198,13 @@ module Pixoo
     end
 
     def send_display_list items, background_gif:, lcd_index:
-      #post({
-      #  "Command" => "Draw/SendHttpItemList",
-      #  "LcdIndex" => lcd_index,
-      #  "NewFlag" => 1,
-      #  "BackgroundGif" => "http://f.divoom-gz.com/64_64.gif",
-      #  "ItemList" => items.map(&:to_json_hash)
-      #})
-      p items.map(&:to_json_hash)
       post(
         {
           "Command" => "Draw/SendHttpItemList",
-          "LcdIndex" => 4,
+          "LcdIndex" => lcd_index,
           "NewFlag" => 1,
-          "BackgroudGif" => "http://f.divoom-gz.com/64_64.gif",
+          "BackgroudGif" => background_gif,
           "ItemList" => items.map(&:to_json_hash)
-          #[
-          #  {
-          #    "TextId" => 2,
-          #    "type" => 22,
-          #    "x" => 0,
-          #    "y" => 0,
-          #    "dir" => 0,
-          #    "font" => 18,
-          #    "TextWidth" => 64,
-          #    "Textheight" => 5,
-          #    "speed" => 10,
-          #    "align" => 1,
-          #    "TextString" => "PM2-5:",
-          #    "color" => "#FFFFFF"
-          #  },
-          #]
         }
       )
     end
